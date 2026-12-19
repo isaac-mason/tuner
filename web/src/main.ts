@@ -1,87 +1,102 @@
 import "@fontsource/patrick-hand/400.css";
 import * as tuner from "./tuner.ts";
-import { GROUPS } from "./tunings.ts";
+import { paint } from "./draw.ts";
 import { createPicker } from "./picker.ts";
+import { tuningById, type Tuning } from "./tunings.ts";
 
 const canvas = document.querySelector("canvas")!;
-const button = document.querySelector<HTMLButtonElement>("#start")!;
-const label = button.querySelector(".label")!;
-// The canvas draws its text in the handwritten face, so it waits for the face to load, briefly.
-await Promise.race([document.fonts.load('40px "Patrick Hand"'), new Promise((done) => setTimeout(done, 1500))]);
-const instance = await tuner.init();
-tuner.attach(instance, canvas);
+const start = document.querySelector<HTMLButtonElement>("#start")!;
+const startLabel = start.querySelector(".label")!;
 
-const tunings = new Map(GROUPS.flatMap((group) => group.tunings).map((tuning) => [tuning.id, tuning]));
-let remembered = "chromatic";
-try {
-  remembered = localStorage.getItem("tuning") ?? remembered;
-} catch {}
-createPicker(document.querySelector("#tuning")!, document.querySelector("#sheet")!, tunings.get(remembered) ?? tunings.get("chromatic")!, (tuning) => {
-  tuner.setTuning(instance, new Uint8Array(tuning.notes), tuning.flats ?? false);
+const remembered = (): string | null => {
+  try {
+    return localStorage.getItem("tuning");
+  } catch {
+    return null;
+  }
+};
+
+const remember = (tuning: Tuning) => {
   try {
     localStorage.setItem("tuning", tuning.id);
   } catch {}
-});
+};
+
+const openMicrophone = async () => {
+  const context = new AudioContext({ latencyHint: "interactive" });
+  try {
+    await context.resume();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+    await context.audioWorklet.addModule(`${import.meta.env.BASE_URL}capture.js`);
+    const capture = new AudioWorkletNode(context, "capture", { numberOfInputs: 1, numberOfOutputs: 0 });
+    capture.port.onmessage = (event: MessageEvent<Float32Array>) => tuner.pushSamples(instance, event.data);
+    context.createMediaStreamSource(stream).connect(capture);
+    return context;
+  } catch (error) {
+    context.close();
+    throw error;
+  }
+};
+
+let wakeLock: WakeLockSentinel | null = null;
+const keepAwake = async () => {
+  if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+  if (wakeLock && !wakeLock.released) return;
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+  } catch {
+    wakeLock = null;
+  }
+};
 
 const fit = () => {
   const density = Math.min(3, window.devicePixelRatio || 1);
   canvas.width = Math.round(canvas.clientWidth * density);
   canvas.height = Math.round(canvas.clientHeight * density);
 };
+
+await Promise.race([document.fonts.load('40px "Patrick Hand"'), new Promise((done) => setTimeout(done, 1500))]);
+const instance = await tuner.init();
+const reading = tuner.createReading();
+let tuning = tuningById(remembered());
+let microphone: AudioContext | null = null;
+
+createPicker(document.querySelector("#tuning")!, document.querySelector("#sheet")!, tuning, (chosen) => {
+  tuning = chosen;
+  tuner.setTuning(instance, new Uint8Array(chosen.notes));
+  remember(chosen);
+});
+
 new ResizeObserver(fit).observe(canvas);
 fit();
 
 let last = performance.now();
-const loop = (now: number) => {
-  tuner.frame(instance, (now - last) / 1000);
+const frame = (now: number) => {
+  tuner.update(instance, reading, (now - last) / 1000);
+  paint(canvas, reading, tuning);
   last = now;
-  requestAnimationFrame(loop);
+  requestAnimationFrame(frame);
 };
-requestAnimationFrame(loop);
+requestAnimationFrame(frame);
 
-let context: AudioContext | null = null;
-let wakeLock: WakeLockSentinel | null = null;
-
-const keepAwake = async () => {
+start.hidden = false;
+start.addEventListener("click", async () => {
+  startLabel.textContent = "waking up…";
   try {
-    if ("wakeLock" in navigator && document.visibilityState === "visible") wakeLock = await navigator.wakeLock.request("screen");
-  } catch {
-    wakeLock = null;
-  }
-};
-
-const start = async () => {
-  context = new AudioContext({ latencyHint: "interactive" });
-  // Created inside the tap so that iOS lets it run; the microphone prompt follows.
-  await context.resume();
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-  });
-  await context.audioWorklet.addModule(`${import.meta.env.BASE_URL}capture.js`);
-  const source = context.createMediaStreamSource(stream);
-  const capture = new AudioWorkletNode(context, "capture", { numberOfInputs: 1, numberOfOutputs: 0 });
-  capture.port.onmessage = (event: MessageEvent<Float32Array>) => tuner.pushSamples(instance, event.data);
-  source.connect(capture);
-  tuner.listen(instance, Math.round(context.sampleRate));
-  await keepAwake();
-};
-
-button.hidden = false;
-button.addEventListener("click", async () => {
-  label.textContent = "waking up…";
-  try {
-    await start();
-    button.hidden = true;
+    microphone = await openMicrophone();
+    tuner.listen(instance, Math.round(microphone.sampleRate));
+    start.hidden = true;
+    await keepAwake();
   } catch (error) {
     console.error(error);
-    context?.close();
-    context = null;
-    label.textContent = "no microphone :( tap to try again";
+    startLabel.textContent = "no microphone :( tap to try again";
   }
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible" || !context) return;
-  context.resume();
-  if (!wakeLock || wakeLock.released) keepAwake();
+  if (document.visibilityState !== "visible" || !microphone) return;
+  microphone.resume();
+  keepAwake();
 });

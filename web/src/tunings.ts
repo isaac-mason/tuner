@@ -1,4 +1,3 @@
-// Open strings low to high, as MIDI note numbers (E2 is 40); an empty list tunes chromatically to any note.
 export type Tuning = { id: string; name: string; notes: number[]; flats?: boolean; note?: string };
 export type Group = { label: string; tunings: Tuning[] };
 
@@ -54,4 +53,8 @@ export const GROUPS: Group[] = [
 
 const SHARP = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 const FLAT = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
-export const noteName = (midi: number, flats = false): string => (flats ? FLAT : SHARP)[midi % 12];
+export const noteName = (midi: number, flats = false) => (flats ? FLAT : SHARP)[midi % 12];
+export const octaveOf = (midi: number) => Math.floor(midi / 12) - 1;
+
+const TUNINGS = new Map(GROUPS.flatMap((group) => group.tunings).map((tuning) => [tuning.id, tuning]));
+export const tuningById = (id: string | null) => TUNINGS.get(id ?? "") ?? TUNINGS.get("chromatic")!;

@@ -15,7 +15,6 @@
     height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom)); display: block; }
   header { position: fixed; top: calc(env(safe-area-inset-top) + 14px); left: 0; right: 0; display: flex;
     justify-content: center; padding: 0 16px; z-index: 1; }
-  /* Uneven radii on each corner make a box look drawn by hand. */
   .sketch { border: 2px solid #605b74; border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px; }
   #tuning { display: flex; align-items: center; gap: 12px; max-width: 100%; background: #1d1b26; color: #f3ead8;
     padding: 6px 16px 6px 18px; font: inherit; cursor: pointer; }
@@ -36,8 +35,7 @@
     padding-bottom: env(safe-area-inset-bottom); animation: rise 0.22s ease-out; }
   @media (min-width: 700px) {
     #sheet { align-items: center; }
-    #sheet .panel { border-bottom: 2px solid #605b74; border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px;
-      border-radius: 28px 22px 30px 20px; }
+    #sheet .panel { border-bottom: 2px solid #605b74; border-radius: 28px 22px 30px 20px; }
   }
   #sheet .top { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px 4px 22px; }
   #sheet .title { font-size: 26px; }
