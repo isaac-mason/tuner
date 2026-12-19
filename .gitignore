@@ -1,0 +1,6 @@
+node_modules
+dist
+.ginny/
+web/src/tuner.ts
+web/src/tuner.source*.ts
+web/src/tuner.wasm

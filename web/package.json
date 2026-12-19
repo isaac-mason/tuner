@@ -1,0 +1,16 @@
+{
+  "name": "tuner",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "cd .. && ginny build && (trap 'kill 0' EXIT INT TERM; ginny build --watch & cd web && vite)",
+    "build": "cd .. && ginny build && cd web && tsc && vite build",
+    "deploy": "pnpm build && cd dist && touch .nojekyll && git init -q -b gh-pages && git add -A && git commit -qm 'deploy' && git push -qf https://github.com/isaac-mason/tuner.git gh-pages && rm -rf .git"
+  },
+  "devDependencies": {
+    "@fontsource/patrick-hand": "^5.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.3.8"
+  }
+}
