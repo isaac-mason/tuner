@@ -1,8 +1,5 @@
-const { Package, Target } = import("std/package");
+const { Build } = import("std/package");
 
-pub const configure = fn (p: *Package) {
-    p.setName("tuner");
-    let web = Target{ arch: .wasm32, os: .js };
-    let tuner = p.addLibrary(name = "tuner", root = "web.g", target = web, debug = p.standardDebug());
-    p.installArtifact(tuner, directory = "web/src");
+pub const build = fn (b: *Build) {
+    b.install(b.library(name = "tuner", root = "web.g", target = { arch: .wasm32, os: .js }), folder = "web/src");
 };
